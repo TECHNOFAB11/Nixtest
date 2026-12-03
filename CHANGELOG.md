@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v1.5.0](https://gitlab.com/TECHNOFAB/nixtest/compare/e00d9d63fd4a868b7d208872490de67952a67daf..v1.5.0) - 2026-12-03
+#### Features
+- (**console**) remove terminal sequences from stdout/stderr - ([15bc7a7](https://gitlab.com/TECHNOFAB/nixtest/commit/15bc7a74b0e91a8ea7a9248f9f829c6539795f16)) - TECHNOFAB
+#### Bug Fixes
+- (**deps**) update module github.com/jedib0t/go-pretty/v6 to v6.9.3 - ([78d039a](https://gitlab.com/TECHNOFAB/nixtest/commit/78d039aca7791c23096ca62ed06a3fc0b399e28c)) - Renovate Bot
+- (**deps**) update module github.com/spf13/pflag to v1.1.0 - ([8e1258b](https://gitlab.com/TECHNOFAB/nixtest/commit/8e1258b37f76e1d5a41a1d6faeb740243d9985a3)) - Renovate Bot
+- (**deps**) update module github.com/sergi/go-diff to v1.4.5 - ([e00d9d6](https://gitlab.com/TECHNOFAB/nixtest/commit/e00d9d63fd4a868b7d208872490de67952a67daf)) - Renovate Bot
+
+- - -
+
 ## [v1.4.1](https://gitlab.com/TECHNOFAB/nixtest/compare/8a5d3d121986a7c81fc09a38d00e3d5f6b293e55..v1.4.1) - 2026-11-09
 #### Miscellaneous Chores
 - (**helpers**) make throws evaluate deeply & add toEval - ([8a5d3d1](https://gitlab.com/TECHNOFAB/nixtest/commit/8a5d3d121986a7c81fc09a38d00e3d5f6b293e55)) - [@TECHNOFAB](https://gitlab.com/TECHNOFAB)
