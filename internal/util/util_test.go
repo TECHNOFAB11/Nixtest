@@ -190,6 +190,41 @@ func TestParseFile(t *testing.T) {
 	}
 }
 
+func TestSanitizeTerminalSequences(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     string
+		keepStyle bool
+		want      string
+	}{
+		{"plain text", "hello world", true, "hello world"},
+		{"keeps color", "\x1b[31mred\x1b[0m", true, "\x1b[31mred\x1b[0m"},
+		{"keeps bold and 256 color", "\x1b[1;38;5;196mX\x1b[0m", true, "\x1b[1;38;5;196mX\x1b[0m"},
+		{"keeps truecolor", "\x1b[38;2;1;2;3mX\x1b[m", true, "\x1b[38;2;1;2;3mX\x1b[m"},
+		{"strips styles when disabled", "\x1b[31mred\x1b[0m", false, "red"},
+		{"strips cursor movement", "\x1b[2J\x1b[Hhello", true, "hello"},
+		{"strips erase line", "hello\x1b[K\nworld", true, "hello\nworld"},
+		{"strips private mode", "\x1b[?25ltext\x1b[?25h", true, "text"},
+		{"strips sgr with intermediate", "\x1b[1 m", true, ""},
+		{"strips osc title", "\x1b]0;evil\x07text", true, "text"},
+		{"strips osc hyperlink, keeps text", "\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\", true, "link"},
+		{"strips dcs", "\x1bPq#0;2;0;0;0\x1b\\text", true, "text"},
+		{"strips control characters", "a\rb\bc\x07d", true, "abcd"},
+		{"keeps newline and tab", "a\tb\nc", true, "a\tb\nc"},
+		{"strips incomplete escape", "text\x1b", true, "text"},
+		{"strips lone escape", "\x1b", true, ""},
+		{"strips del", "a\x7fb", true, "ab"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SanitizeTerminalSequences(tt.input, tt.keepStyle); got != tt.want {
+				t.Errorf("SanitizeTerminalSequences() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPrefixLines(t *testing.T) {
 	tests := []struct {
 		name   string

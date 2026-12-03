@@ -31,6 +31,8 @@ func PrintErrors(results types.Results, noColor bool) {
 				}
 			}
 
+			message = util.SanitizeTerminalSequences(message, !noColor)
+
 			if message == "" {
 				message = "- no output -"
 			}

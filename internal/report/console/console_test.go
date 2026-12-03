@@ -174,6 +174,55 @@ func TestPrintErrors(t *testing.T) {
 	}
 }
 
+func TestPrintErrorsSanitizesTerminalSequences(t *testing.T) {
+	text.DisableColors()
+	defer text.EnableColors()
+
+	results := types.Results{
+		"Suite1": []types.TestResult{
+			{
+				Spec:         types.TestSpec{Suite: "Suite1", Name: "TestScript"},
+				Status:       types.StatusFailure,
+				ErrorMessage: "[stdout]\n\x1b[31mcolored\x1b[0m\n\x1b[2J\x1b]0;title\x07plain\rX\n[stderr]\n\x1b[?25lhidden\x1b[?25h",
+			},
+			{
+				Spec:         types.TestSpec{Suite: "Suite1", Name: "TestOnlyEscapes"},
+				Status:       types.StatusError,
+				ErrorMessage: "\x1b[2J\x1b[H\x1b]0;title\x07",
+			},
+		},
+	}
+
+	stdout, _ := captureOutput(func() {
+		PrintErrors(results, false)
+	})
+
+	if !strings.Contains(stdout, "\x1b[31mcolored\x1b[0m") {
+		t.Errorf("PrintErrors() should keep SGR styling. Output:\n%q", stdout)
+	}
+	for _, seq := range []string{"\x1b[2J", "\x1b[H", "\x1b]0;", "\x1b[?25l", "\x1b[?25h", "\r"} {
+		if strings.Contains(stdout, seq) {
+			t.Errorf("PrintErrors() should strip terminal sequence %q. Output:\n%q", seq, stdout)
+		}
+	}
+	if !strings.Contains(stdout, "| plainX") {
+		t.Errorf("PrintErrors() should keep text around stripped sequences. Output:\n%q", stdout)
+	}
+	if !strings.Contains(stdout, "- no output -") {
+		t.Errorf("PrintErrors() should treat output containing only escapes as empty. Output:\n%q", stdout)
+	}
+
+	stdout, _ = captureOutput(func() {
+		PrintErrors(types.Results{"Suite1": results["Suite1"][:1]}, true)
+	})
+	if strings.Contains(stdout, "\x1b[31m") {
+		t.Errorf("PrintErrors() should strip SGR styling when colors are disabled. Output:\n%q", stdout)
+	}
+	if !strings.Contains(stdout, "| colored") {
+		t.Errorf("PrintErrors() should keep colored text when stripping styles. Output:\n%q", stdout)
+	}
+}
+
 func TestPrintSummary(t *testing.T) {
 	text.DisableColors()
 	defer text.EnableColors()
