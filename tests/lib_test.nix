@@ -93,6 +93,14 @@
             assert_contains "$output" "ERROR" "should contain an error"
             assert_contains "$output" "SKIP" "should contain a skip"
             assert_contains "$output" "RequestedAssertionFailed" "vm-fail test should fail"
+            assert_contains "$output" "OUTPUT" "should show OUTPUT column"
+            assert_contains "$output" "/tmp/nixtest-out-test-vm-" "should report vm output dir"
+            assert_not_contains "$output" "/tmp/nixtest-out-test-script-" "should not report empty script output dir"
+
+            vm_out_dir=$(echo "$output" | grep -oE '/tmp/nixtest-out-test-vm-[0-9]+' | head -n 1)
+            assert "-n \"$vm_out_dir\"" "should extract vm output dir"
+            assert_file_contains "$vm_out_dir/response.html" "Hello from nixtest VM!" "vm output should contain response.html"
+            rm -rf "$vm_out_dir"
           '';
       }
     ];

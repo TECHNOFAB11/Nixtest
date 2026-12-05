@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apperrors "gitlab.com/TECHNOFAB/nixtest/internal/errors"
+	"gitlab.com/TECHNOFAB/nixtest/internal/nix"
 	"gitlab.com/TECHNOFAB/nixtest/internal/types"
 )
 
@@ -18,7 +19,7 @@ import (
 type mockNixService struct {
 	BuildDerivationFunc   func(derivation string) (string, error)
 	BuildAndParseJSONFunc func(derivation string) (any, error)
-	BuildAndRunScriptFunc func(derivation string, impureEnv bool) (exitCode int, stdout string, stderr string, err error)
+	BuildAndRunScriptFunc func(derivation string, testName string, impureEnv bool) (nix.ScriptResult, error)
 }
 
 func (m *mockNixService) BuildDerivation(d string) (string, error) {
@@ -33,11 +34,11 @@ func (m *mockNixService) BuildAndParseJSON(d string) (any, error) {
 	}
 	return m.BuildAndParseJSONFunc(d)
 }
-func (m *mockNixService) BuildAndRunScript(d string, p bool) (int, string, string, error) {
+func (m *mockNixService) BuildAndRunScript(d string, testName string, p bool) (nix.ScriptResult, error) {
 	if m.BuildAndRunScriptFunc == nil {
 		panic("mockNixService.BuildAndRunScriptFunc not set")
 	}
-	return m.BuildAndRunScriptFunc(d, p)
+	return m.BuildAndRunScriptFunc(d, testName, p)
 }
 
 type mockSnapshotService struct {
@@ -134,6 +135,7 @@ func TestRunner_executeTest(t *testing.T) {
 		wantErrMsgContains string
 		wantActual         string
 		wantExpected       string
+		wantOutputDir      string
 	}{
 		// --- Invalid ---
 		{
@@ -253,23 +255,36 @@ func TestRunner_executeTest(t *testing.T) {
 			spec:         types.TestSpec{Name: "ScriptSuccess", Type: types.TestTypeScript, Script: "script.sh"},
 			runnerConfig: Config{},
 			setupMockServices: func(t *testing.T, mNix *mockNixService, mSnap *mockSnapshotService, s types.TestSpec, c Config) {
-				mNix.BuildAndRunScriptFunc = func(derivation string, impureEnv bool) (int, string, string, error) {
-					return 0, "stdout", "stderr", nil
+				mNix.BuildAndRunScriptFunc = func(derivation string, testName string, impureEnv bool) (nix.ScriptResult, error) {
+					return nix.ScriptResult{ExitCode: 0, Stdout: "stdout", Stderr: "stderr"}, nil
 				}
 			},
 			wantStatus: types.StatusSuccess,
+		},
+		{
+			name:         "Script test success with output",
+			spec:         types.TestSpec{Name: "ScriptSuccessOut", Type: types.TestTypeScript, Script: "script.sh"},
+			runnerConfig: Config{},
+			setupMockServices: func(t *testing.T, mNix *mockNixService, mSnap *mockSnapshotService, s types.TestSpec, c Config) {
+				mNix.BuildAndRunScriptFunc = func(derivation string, testName string, impureEnv bool) (nix.ScriptResult, error) {
+					return nix.ScriptResult{ExitCode: 0, Stdout: "stdout", Stderr: "stderr", OutputDir: "/tmp/nixtest-out-ScriptSuccessOut-123"}, nil
+				}
+			},
+			wantStatus:    types.StatusSuccess,
+			wantOutputDir: "/tmp/nixtest-out-ScriptSuccessOut-123",
 		},
 		{
 			name:         "Script test failure (exit non-0)",
 			spec:         types.TestSpec{Name: "ScriptFail", Type: types.TestTypeScript, Script: "script.sh"},
 			runnerConfig: Config{},
 			setupMockServices: func(t *testing.T, mNix *mockNixService, mSnap *mockSnapshotService, s types.TestSpec, c Config) {
-				mNix.BuildAndRunScriptFunc = func(derivation string, impureEnv bool) (int, string, string, error) {
-					return 1, "out on fail", "err on fail", nil
+				mNix.BuildAndRunScriptFunc = func(derivation string, testName string, impureEnv bool) (nix.ScriptResult, error) {
+					return nix.ScriptResult{ExitCode: 1, Stdout: "out on fail", Stderr: "err on fail", OutputDir: "/tmp/nixtest-out-ScriptFail-456"}, nil
 				}
 			},
 			wantStatus:         types.StatusFailure,
 			wantErrMsgContains: "[exit code 1]\n[stdout]\nout on fail\n[stderr]\nerr on fail",
+			wantOutputDir:      "/tmp/nixtest-out-ScriptFail-456",
 		},
 		// --- Assertions Tests ---
 		{
@@ -366,6 +381,9 @@ func TestRunner_executeTest(t *testing.T) {
 					t.Errorf("executeTest() Actual diff string mismatch.\nGot:\n%s\nWant:\n%s", result.Actual, tt.wantActual)
 				}
 			}
+			if result.OutputDir != tt.wantOutputDir {
+				t.Errorf("executeTest() OutputDir = %q, want %q", result.OutputDir, tt.wantOutputDir)
+			}
 			if result.Duration <= 0 && result.Status != types.StatusSkipped {
 				t.Errorf("executeTest() Duration = %v, want > 0", result.Duration)
 			}
@@ -378,7 +396,9 @@ func TestRunner_RunTests(t *testing.T) {
 	mockSnapSvc := &mockSnapshotService{}
 
 	mockNixSvc.BuildAndParseJSONFunc = func(derivation string) (any, error) { return "parsed", nil }
-	mockNixSvc.BuildAndRunScriptFunc = func(derivation string, impureEnv bool) (int, string, string, error) { return 0, "", "", nil }
+	mockNixSvc.BuildAndRunScriptFunc = func(derivation string, testName string, impureEnv bool) (nix.ScriptResult, error) {
+		return nix.ScriptResult{ExitCode: 0}, nil
+	}
 	mockSnapSvc.StatFunc = func(name string) (os.FileInfo, error) { return mockFileInfo{}, nil }
 	mockSnapSvc.LoadFileFunc = func(filePath string) (any, error) { return "snapshot", nil }
 	mockSnapSvc.CreateFileFunc = func(filePath string, data any) error { return nil }

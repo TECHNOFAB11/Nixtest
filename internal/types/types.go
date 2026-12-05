@@ -69,6 +69,7 @@ type TestResult struct {
 	ErrorMessage string
 	Expected     string
 	Actual       string
+	OutputDir    string
 }
 
 type Results map[string][]TestResult

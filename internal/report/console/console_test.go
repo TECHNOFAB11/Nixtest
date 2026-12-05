@@ -274,4 +274,35 @@ func TestPrintSummary(t *testing.T) {
 	if !strings.Contains(stdout, expectedTotalSummary) {
 		t.Errorf("PrintSummary() total summary incorrect. Expected to contain '%s'. Output:\n%s", expectedTotalSummary, stdout)
 	}
+	if strings.Contains(stdout, "OUTPUT") {
+		t.Errorf("PrintSummary() should hide OUTPUT column when no test produced output. Output:\n%s", stdout)
+	}
+}
+
+func TestPrintSummaryWithOutputs(t *testing.T) {
+	text.DisableColors()
+	defer text.EnableColors()
+
+	results := types.Results{
+		"BetaSuite": []types.TestResult{
+			{Spec: types.TestSpec{Suite: "BetaSuite", Name: "TestZ"}, Status: types.StatusFailure, Duration: 20 * time.Millisecond, OutputDir: "/tmp/nixtest-out-TestZ-1"},
+			{Spec: types.TestSpec{Suite: "BetaSuite", Name: "TestNoOut"}, Status: types.StatusSuccess, Duration: 10 * time.Millisecond},
+		},
+		"AlphaSuite": []types.TestResult{
+			{Spec: types.TestSpec{Suite: "AlphaSuite", Name: "Test1"}, Status: types.StatusSuccess, Duration: 30 * time.Millisecond, OutputDir: "/tmp/nixtest-out-Test1-2"},
+		},
+	}
+
+	stdout, _ := captureOutput(func() {
+		PrintSummary(results, 2, 3)
+	})
+
+	if !strings.Contains(stdout, "OUTPUT") {
+		t.Errorf("PrintSummary() should show OUTPUT column when tests produced output. Output:\n%s", stdout)
+	}
+	for _, want := range []string{"/tmp/nixtest-out-Test1-2", "/tmp/nixtest-out-TestZ-1"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("PrintSummary() missing output path %q. Output:\n%s", want, stdout)
+		}
+	}
 }

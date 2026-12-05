@@ -149,6 +149,8 @@
         description = ''
           Script to run for the test.
           Nixtest will run this, failing the test if it exits with a non-zero exit code.
+          Use `$out` env var to write files to the test output, Nixtest will print the outpath if any
+          files are written there.
         '';
         apply = val:
           if isUnset val
@@ -160,7 +162,9 @@
       vmConfig = mkUnsetOption {
         type = types.attrs;
         description = ''
-          Configuration for `pkgs.testers.nixosText`.
+          Configuration for `pkgs.testers.nixosTest`.
+          Outputs written to `$out` (e.g. via `machine.copy_from_vm` or `machine.screenshot`) are
+          kept in `/tmp` and reported by Nixtest.
         '';
         example = {
           nodes.machine = {
@@ -280,7 +284,13 @@
               (pkgs.writeShellScript "nixtest-vm-${config.name}" ''
                 # use different TMPDIR to prevent race conditions:
                 #  vde_switch: Could not bind to socket '/tmp/vde1.ctl/ctl': Address already in use
-                TMPDIR=$(${pkgs.coreutils}/bin/mktemp -d) ${driver}/bin/nixos-test-driver
+                tmpdir=$(${pkgs.coreutils}/bin/mktemp -d)
+                trap '${pkgs.coreutils}/bin/rm -rf "$tmpdir"' EXIT
+                if [ -n "''${out:-}" ]; then
+                  TMPDIR="$tmpdir" ${driver}/bin/nixos-test-driver -o "$out"
+                else
+                  TMPDIR="$tmpdir" ${driver}/bin/nixos-test-driver
+                fi
               '').drvPath
           else config.script;
       };

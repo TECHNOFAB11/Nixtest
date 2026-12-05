@@ -49,13 +49,38 @@ func TestHelperProcess(t *testing.T) {
 			}
 		}
 	case "bash", "env":
-		scriptPath := params[0]
-		if cmd == "env" && len(params) > 2 {
-			scriptPath = params[2]
+		var scriptPath string
+		var outDir string
+		if cmd == "env" {
+			for i := 0; i < len(params); i++ {
+				if strings.HasPrefix(params[i], "out=") {
+					outDir = strings.TrimPrefix(params[i], "out=")
+				} else if params[i] == "bash" && i+1 < len(params) {
+					scriptPath = params[i+1]
+					break
+				}
+			}
+		} else {
+			scriptPath = params[0]
+			outDir = os.Getenv("out")
+		}
+		if outDir == "" {
+			fmt.Fprintln(os.Stderr, "mocked script: out env var not set")
+			os.Exit(4)
+		}
+		if info, err := os.Stat(outDir); err != nil || !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "mocked script: outDir %s is not a valid directory: %v\n", outDir, err)
+			os.Exit(4)
 		}
 		if _, err := os.Stat(scriptPath); err != nil && !os.IsNotExist(err) {
 			fmt.Fprintf(os.Stderr, "mocked script: script path %s could not be statted: %v\n", scriptPath, err)
 			os.Exit(3)
+		}
+		if os.Getenv("MOCK_SCRIPT_WRITE_OUT") == "1" {
+			if err := os.WriteFile(filepath.Join(outDir, "artifact.txt"), []byte("hello output"), 0644); err != nil {
+				fmt.Fprintf(os.Stderr, "mocked script: failed to write output file: %v\n", err)
+				os.Exit(4)
+			}
 		}
 		fmt.Fprint(os.Stdout, os.Getenv("MOCK_SCRIPT_STDOUT"))
 		fmt.Fprint(os.Stderr, os.Getenv("MOCK_SCRIPT_STDERR"))
@@ -219,6 +244,29 @@ func jsonDeepEqual(a, b any) bool {
 	return string(jsonA) == string(jsonB)
 }
 
+func TestSanitizeTestName(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"simple", "test-vm", "test-vm"},
+		{"spaces and slashes", "my/test with spaces!", "my-test-with-spaces"},
+		{"only special chars", "///!@#", "test"},
+		{"empty", "", "test"},
+		{"underscores preserved", "my_test_1", "my_test_1"},
+		{"long name truncated", strings.Repeat("a", 60), strings.Repeat("a", 50)},
+		{"long name trailing hyphen trimmed", strings.Repeat("a", 49) + "-b", strings.Repeat("a", 49)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sanitizeTestName(tt.in); got != tt.want {
+				t.Errorf("sanitizeTestName(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDefaultService_BuildAndRunScript(t *testing.T) {
 	service := NewDefaultService()
 	mockExecCommandForService(service)
@@ -232,6 +280,7 @@ func TestDefaultService_BuildAndRunScript(t *testing.T) {
 	tests := []struct {
 		name                 string
 		derivation           string
+		testName             string
 		impureEnv            bool
 		mockBuildDrvOutput   string
 		mockBuildDrvError    string
@@ -239,32 +288,49 @@ func TestDefaultService_BuildAndRunScript(t *testing.T) {
 		mockScriptStdout     string
 		mockScriptStderr     string
 		mockScriptExitCode   string
+		mockWriteOut         string
 		wantExitCode         int
 		wantStdout           string
 		wantStderr           string
+		wantOutputDir        bool
 		wantErr              bool
 		wantErrType          any
 		wantErrMsgContains   string
 	}{
 		{
-			"Success", "script.drv#sh", false, mockScriptPath, "", "0",
-			"Hello", "ErrOut", "0",
-			0, "Hello", "ErrOut", false, nil, "",
+			"Success without output", "script.drv#sh", "test-pure", false, mockScriptPath, "", "0",
+			"Hello", "ErrOut", "0", "",
+			0, "Hello", "ErrOut", false, false, nil, "",
 		},
 		{
-			"Success impure", "script.drv#sh", true, mockScriptPath, "", "0",
-			"Hello", "ErrOut", "0",
-			0, "Hello", "ErrOut", false, nil, "",
+			"Success impure without output", "script.drv#sh", "test-impure", true, mockScriptPath, "", "0",
+			"Hello", "ErrOut", "0", "",
+			0, "Hello", "ErrOut", false, false, nil, "",
 		},
 		{
-			"Script fails (non-zero exit)", "fail.drv#sh", false, mockScriptPath, "", "0",
-			"Out", "Err", "custom", // helper uses 5 for script failure
-			5, "Out", "Err", false, nil, "", // error is nil, non-zero exit code
+			"Success pure with output", "script.drv#sh", "test/pure out", false, mockScriptPath, "", "0",
+			"Hello", "", "0", "1",
+			0, "Hello", "", true, false, nil, "",
 		},
 		{
-			"BuildDerivation fails", "buildfail.drv#sh", false, "", "nix error", "1",
-			"", "", "",
-			-1, "", "", true, (*apperrors.NixBuildError)(nil), "nix error",
+			"Success impure with output", "script.drv#sh", "test-impure-out", true, mockScriptPath, "", "0",
+			"Hello", "", "0", "1",
+			0, "Hello", "", true, false, nil, "",
+		},
+		{
+			"Script fails (non-zero exit) without output", "fail.drv#sh", "test-fail", false, mockScriptPath, "", "0",
+			"Out", "Err", "custom", "", // helper uses 5 for script failure
+			5, "Out", "Err", false, false, nil, "", // error is nil, non-zero exit code
+		},
+		{
+			"Script fails (non-zero exit) with output", "fail.drv#sh", "test-fail-out", false, mockScriptPath, "", "0",
+			"Out", "Err", "custom", "1",
+			5, "Out", "Err", true, false, nil, "",
+		},
+		{
+			"BuildDerivation fails", "buildfail.drv#sh", "test-buildfail", false, "", "nix error", "1",
+			"", "", "", "",
+			-1, "", "", false, true, (*apperrors.NixBuildError)(nil), "nix error",
 		},
 	}
 
@@ -276,8 +342,21 @@ func TestDefaultService_BuildAndRunScript(t *testing.T) {
 			os.Setenv("MOCK_SCRIPT_STDOUT", tt.mockScriptStdout)
 			os.Setenv("MOCK_SCRIPT_STDERR", tt.mockScriptStderr)
 			os.Setenv("MOCK_SCRIPT_EXIT_CODE", tt.mockScriptExitCode)
+			os.Setenv("MOCK_SCRIPT_WRITE_OUT", tt.mockWriteOut)
+			defer func() {
+				os.Unsetenv("MOCK_NIX_BUILD_OUTPUT")
+				os.Unsetenv("MOCK_NIX_BUILD_ERROR")
+				os.Unsetenv("MOCK_NIX_BUILD_EXIT_CODE")
+				os.Unsetenv("MOCK_SCRIPT_STDOUT")
+				os.Unsetenv("MOCK_SCRIPT_STDERR")
+				os.Unsetenv("MOCK_SCRIPT_EXIT_CODE")
+				os.Unsetenv("MOCK_SCRIPT_WRITE_OUT")
+			}()
 
-			exitCode, stdout, stderr, err := service.BuildAndRunScript(tt.derivation, tt.impureEnv)
+			res, err := service.BuildAndRunScript(tt.derivation, tt.testName, tt.impureEnv)
+			if res.OutputDir != "" {
+				defer os.RemoveAll(res.OutputDir)
+			}
 
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("BuildAndRunScript() error = %v, wantErr %v", err, tt.wantErr)
@@ -290,14 +369,28 @@ func TestDefaultService_BuildAndRunScript(t *testing.T) {
 					t.Errorf("BuildAndRunScript() error = %q, want error containing %q", err.Error(), tt.wantErrMsgContains)
 				}
 			} else {
-				if exitCode != tt.wantExitCode {
-					t.Errorf("BuildAndRunScript() exitCode = %v, want %v", exitCode, tt.wantExitCode)
+				if res.ExitCode != tt.wantExitCode {
+					t.Errorf("BuildAndRunScript() exitCode = %v, want %v", res.ExitCode, tt.wantExitCode)
 				}
-				if stdout != tt.wantStdout {
-					t.Errorf("BuildAndRunScript() stdout = %q, want %q", stdout, tt.wantStdout)
+				if res.Stdout != tt.wantStdout {
+					t.Errorf("BuildAndRunScript() stdout = %q, want %q", res.Stdout, tt.wantStdout)
 				}
-				if stderr != tt.wantStderr {
-					t.Errorf("BuildAndRunScript() stderr = %q, want %q", stderr, tt.wantStderr)
+				if res.Stderr != tt.wantStderr {
+					t.Errorf("BuildAndRunScript() stderr = %q, want %q", res.Stderr, tt.wantStderr)
+				}
+				if tt.wantOutputDir {
+					if res.OutputDir == "" {
+						t.Fatalf("BuildAndRunScript() expected non-empty OutputDir, got empty")
+					}
+					data, readErr := os.ReadFile(filepath.Join(res.OutputDir, "artifact.txt"))
+					if readErr != nil {
+						t.Fatalf("Failed to read artifact from OutputDir %s: %v", res.OutputDir, readErr)
+					}
+					if string(data) != "hello output" {
+						t.Errorf("artifact.txt = %q, want %q", string(data), "hello output")
+					}
+				} else if res.OutputDir != "" {
+					t.Errorf("BuildAndRunScript() expected empty OutputDir, got %q", res.OutputDir)
 				}
 			}
 		})

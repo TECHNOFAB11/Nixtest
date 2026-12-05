@@ -185,15 +185,16 @@ func (r *Runner) handleUnitTest(result *types.TestResult, spec types.TestSpec, a
 
 // handleScriptTest processes script type tests
 func (r *Runner) handleScriptTest(result *types.TestResult, spec types.TestSpec) {
-	exitCode, stdout, stderrStr, err := r.nixService.BuildAndRunScript(spec.Script, r.config.ImpureEnv)
+	scriptRes, err := r.nixService.BuildAndRunScript(spec.Script, spec.Name, r.config.ImpureEnv)
 	if err != nil {
 		result.Status = types.StatusError
 		result.ErrorMessage = fmt.Sprintf("[system] failed to run script derivation %s: %v", spec.Script, err)
 		return
 	}
-	if exitCode != 0 {
+	result.OutputDir = scriptRes.OutputDir
+	if scriptRes.ExitCode != 0 {
 		result.Status = types.StatusFailure
-		result.ErrorMessage = fmt.Sprintf("[exit code %d]\n[stdout]\n%s\n[stderr]\n%s", exitCode, stdout, stderrStr)
+		result.ErrorMessage = fmt.Sprintf("[exit code %d]\n[stdout]\n%s\n[stderr]\n%s", scriptRes.ExitCode, scriptRes.Stdout, scriptRes.Stderr)
 	}
 }
 

@@ -96,6 +96,7 @@ Examples:
   {
     name = "script-test";
     type = "script";
+    # `$out` is also available if the script wants to keep output files in `/tmp`
     script = 
     # there are two modes, "default"/"pure" and "impure"
     # in impure mode all env variables etc. from your current session are kept
@@ -132,6 +133,7 @@ Examples:
     type = "vm";
     # gets passed to pkgs.testers.nixosTest, so same params apply
     # name gets automatically set, so thats not required
+    # files written to `$out` (e.g. `machine.copy_from_vm`, `machine.screenshot`) are kept in `/tmp` and reported
     vmConfig = {
       nodes.machine = {
         services.nginx.enable = true;

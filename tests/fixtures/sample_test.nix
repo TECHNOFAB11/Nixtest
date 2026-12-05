@@ -66,7 +66,8 @@
               ''
                 machine.wait_for_unit("nginx.service")
                 machine.wait_for_open_port(80)
-                machine.succeed("curl -f http://localhost | grep 'Hello from nixtest VM!'")
+                machine.succeed("curl -f http://localhost -o /tmp/response.html && grep 'Hello from nixtest VM!' /tmp/response.html")
+                machine.copy_from_vm("/tmp/response.html")
               '';
           };
         }

@@ -47,10 +47,27 @@ func PrintErrors(results types.Results, noColor bool) {
 
 // PrintSummary prints a table summarizing test results
 func PrintSummary(results types.Results, totalSuccessCount int, totalTestCount int) {
+	hasOutputs := false
+	for _, suiteResults := range results {
+		for _, res := range suiteResults {
+			if res.OutputDir != "" {
+				hasOutputs = true
+				break
+			}
+		}
+		if hasOutputs {
+			break
+		}
+	}
+
 	t := table.NewWriter()
 	t.SetStyle(table.StyleLight)
 	t.SetOutputMirror(os.Stdout)
-	t.AppendHeader(table.Row{"Suite / Test", "Duration", "Status", "File:Line"})
+	header := table.Row{"Suite / Test", "Duration", "Status", "File:Line"}
+	if hasOutputs {
+		header = append(header, "Output")
+	}
+	t.AppendHeader(header)
 
 	log.Info().Msg("Summary:")
 
@@ -79,12 +96,16 @@ func PrintSummary(results types.Results, totalSuccessCount int, totalTestCount i
 			statusStr += fmt.Sprintf(" (%d skipped)", suiteSkipped)
 		}
 
-		t.AppendRow(table.Row{
+		suiteRow := table.Row{
 			text.Bold.Sprint(suiteName),
 			"",
 			statusStr,
 			"",
-		})
+		}
+		if hasOutputs {
+			suiteRow = append(suiteRow, "")
+		}
+		t.AppendRow(suiteRow)
 
 		sort.Slice(suiteResults, func(i, j int) bool {
 			return suiteResults[i].Spec.Name < suiteResults[j].Spec.Name
@@ -105,12 +126,16 @@ func PrintSummary(results types.Results, totalSuccessCount int, totalTestCount i
 				symbol = "UNKNOWN"
 			}
 
-			t.AppendRow([]any{
+			row := table.Row{
 				"  " + res.Spec.Name,
 				fmt.Sprintf("%s", res.Duration.Round(time.Millisecond)),
 				symbol,
 				res.Spec.Pos,
-			})
+			}
+			if hasOutputs {
+				row = append(row, res.OutputDir)
+			}
+			t.AppendRow(row)
 		}
 		t.AppendSeparator()
 	}
@@ -128,11 +153,15 @@ func PrintSummary(results types.Results, totalSuccessCount int, totalTestCount i
 		overallStatusStr += fmt.Sprintf(" (%d skipped)", totalSkipped)
 	}
 
-	t.AppendFooter(table.Row{
+	footer := table.Row{
 		text.Bold.Sprint("TOTAL"),
 		"",
 		text.Bold.Sprint(overallStatusStr),
 		"",
-	})
+	}
+	if hasOutputs {
+		footer = append(footer, "")
+	}
+	t.AppendFooter(footer)
 	t.Render()
 }
