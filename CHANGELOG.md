@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v1.6.0](https://gitlab.com/TECHNOFAB/nixtest/compare/9bcf6abb519ede441fcbfb222daf51bc90bac80c..v1.6.0) - 2026-12-05
+#### Features
+- support test outputs via $out variable (vm & script) - ([9bcf6ab](https://gitlab.com/TECHNOFAB/nixtest/commit/9bcf6abb519ede441fcbfb222daf51bc90bac80c)) - TECHNOFAB
+
+- - -
+
 ## [v1.5.0](https://gitlab.com/TECHNOFAB/nixtest/compare/e00d9d63fd4a868b7d208872490de67952a67daf..v1.5.0) - 2026-12-03
 #### Features
 - (**console**) remove terminal sequences from stdout/stderr - ([15bc7a7](https://gitlab.com/TECHNOFAB/nixtest/commit/15bc7a74b0e91a8ea7a9248f9f829c6539795f16)) - TECHNOFAB
